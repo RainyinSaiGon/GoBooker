@@ -67,9 +67,26 @@ func (m *mockUserService) GetUserByID(id string) (model.User, error) {
 	return model.User{}, service.ErrNotFound
 }
 
+// validateLikeService applies the same input rules as the real service, which
+// owns validation. The handler only has to turn these errors into a 400.
+func validateLikeService(u model.User, passwordRequired bool) error {
+	switch {
+	case u.Name == "":
+		return service.ErrInvalidName
+	case !strings.Contains(u.Email, "@"):
+		return service.ErrInvalidEmail
+	case len(u.Password) < 8 && (passwordRequired || u.Password != ""):
+		return service.ErrWeakPassword
+	}
+	return nil
+}
+
 func (m *mockUserService) CreateUser(u model.User) (model.User, error) {
 	if m.createErr != nil {
 		return model.User{}, m.createErr
+	}
+	if err := validateLikeService(u, true); err != nil {
+		return model.User{}, err
 	}
 	u.ID = "generated-id"
 	m.users = append(m.users, u)
@@ -79,6 +96,9 @@ func (m *mockUserService) CreateUser(u model.User) (model.User, error) {
 func (m *mockUserService) UpdateUser(id string, u model.User) (model.User, error) {
 	if m.updateErr != nil {
 		return model.User{}, m.updateErr
+	}
+	if err := validateLikeService(u, false); err != nil {
+		return model.User{}, err
 	}
 	for i, existing := range m.users {
 		if existing.ID == id {

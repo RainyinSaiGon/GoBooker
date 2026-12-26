@@ -76,6 +76,8 @@ services:
       DATABASE_URL: postgresql://root@roach1:26257/defaultdb?sslmode=disable
       JWT_SECRET: dev-jwt-secret-change-in-production
       JWT_REFRESH_SECRET: dev-jwt-refresh-secret-change-in-production
+      ADMIN_EMAIL: admin@example.com # created at startup if it does not exist
+      ADMIN_PASSWORD: change-me-admin
     ports:
       - "3001:8081"
     depends_on:

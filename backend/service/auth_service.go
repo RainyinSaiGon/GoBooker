@@ -55,6 +55,7 @@ func (s *authService) Login(email, password string) (string, string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
 		"user_id": user.ID,
 		"email":   user.Email,
+		"role":    user.Role,
 		"exp":     time.Now().Add(30 * time.Minute).Unix(),
 		"iat":     time.Now().Unix(),
 	})
@@ -102,10 +103,20 @@ func (s *authService) RefreshToken(tokenString string) (string, error) {
 		return "", errors.New("invalid refresh token claims")
 	}
 
+	// Read the user again, so a deleted account or a changed role takes effect
+	user, err := s.repo.GetUserByEmail(email)
+	if err != nil {
+		return "", err
+	}
+	if user.ID != userID {
+		return "", errors.New("invalid refresh token claims")
+	}
+
 	// Generate a new JWT token (access token) for the authenticated user
 	accessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"user_id": userID,
-		"email":   email,
+		"user_id": user.ID,
+		"email":   user.Email,
+		"role":    user.Role,
 		"exp":     time.Now().Add(30 * time.Minute).Unix(),
 		"iat":     time.Now().Unix(),
 	})

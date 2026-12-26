@@ -4,9 +4,12 @@ import (
 	"backend/config"
 	"backend/handler"
 	"backend/middleware"
+	"backend/migrations"
+	"backend/model"
 	"backend/repository"
 	"backend/service"
 	"database/sql"
+	"errors"
 	"log"
 	"net/http"
 	"time"
@@ -30,20 +33,31 @@ func main() {
 	}
 	log.Println("database connection established")
 
+	if err := migrations.Run(db); err != nil {
+		log.Fatalf("failed to migrate database: %v", err)
+	}
+
 	// Repositories
 	userRepo := repository.NewUserRepository(db)
 	authRepo := repository.NewAuthRepository(db)
 	concertRepo := repository.NewConcertRepository(db)
+	bookingRepo := repository.NewBookingRepository(db)
 
 	// Services
 	userSvc := service.NewUserService(userRepo)
 	authSvc := service.NewAuthService(authRepo, cfg.JWTSecret, cfg.JWTRefreshSecret)
 	concertSvc := service.NewConcertService(concertRepo)
+	bookingSvc := service.NewBookingService(bookingRepo)
+
+	if err := createFirstAdmin(userSvc, cfg.AdminEmail, cfg.AdminPassword); err != nil {
+		log.Fatalf("failed to create the admin account: %v", err)
+	}
 
 	// Handlers
 	userHandler := handler.NewUserHandler(userSvc)
 	authHandler := handler.NewAuthHandler(authSvc)
 	concertHandler := handler.NewConcertHandler(concertSvc)
+	bookingHandler := handler.NewBookingHandler(bookingSvc)
 
 	// Single root router
 	r := mux.NewRouter()
@@ -61,15 +75,21 @@ func main() {
 	// Public Auth subrouter
 	authRouter := apiV1.PathPrefix("/auth").Subrouter()
 	handler.RegisterAuthRoutes(authRouter, authHandler)
+	authRouter.HandleFunc("/register", userHandler.CreateUser).Methods(http.MethodPost)
 
 	// Protected Concert subrouter
 	concertRouter := apiV1.PathPrefix("/concerts").Subrouter()
-    concertRouter.Use(middleware.JWTMiddleware(cfg.JWTSecret)) 
-	handler.RegisterConcertRoutes(concertRouter, concertHandler)
+	concertRouter.Use(middleware.JWTMiddleware(cfg.JWTSecret))
+	handler.RegisterConcertRoutes(concertRouter, concertHandler, bookingHandler)
 
-	// Protected Users subrouter - JWT applied only here
+	// Protected Bookings subrouter: the signed-in user's own bookings
+	bookingRouter := apiV1.PathPrefix("/bookings").Subrouter()
+	bookingRouter.Use(middleware.JWTMiddleware(cfg.JWTSecret))
+	handler.RegisterBookingRoutes(bookingRouter, bookingHandler)
+
+	// Protected Users subrouter: managing accounts is for admins
 	userRouter := apiV1.PathPrefix("/users").Subrouter()
-	userRouter.Use(middleware.JWTMiddleware(cfg.JWTSecret))
+	userRouter.Use(middleware.JWTMiddleware(cfg.JWTSecret), middleware.RequireAdmin)
 	handler.RegisterUserRoutes(userRouter, userHandler)
 
 	// Middleware applied to the whole server (outermost → innermost)
@@ -91,4 +111,17 @@ func main() {
 	if err := srv.ListenAndServe(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// createFirstAdmin creates the admin account from the environment, so a new
+// database has someone who can add concerts. An existing account is left alone.
+func createFirstAdmin(users service.UserService, email, password string) error {
+	if email == "" || password == "" {
+		return nil
+	}
+	_, err := users.CreateUser(model.User{Name: "Admin", Email: email, Password: password, Role: model.RoleAdmin})
+	if errors.Is(err, service.ErrDuplicateEmail) {
+		return nil
+	}
+	return err
 }

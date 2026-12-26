@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"backend/model"
+
 	"github.com/golang-jwt/jwt/v5"
 )
 
@@ -22,6 +24,8 @@ const (
 	ContextUserID ContextKey = "user_id"
 	// ContextEmail is the context key for the authenticated user's email.
 	ContextEmail ContextKey = "email"
+	// ContextRole is the context key for the authenticated user's role.
+	ContextRole ContextKey = "role"
 )
 
 // responseWriter wraps http.ResponseWriter to capture the status code written
@@ -138,8 +142,36 @@ func JWTMiddleware(secret string) func(http.Handler) http.Handler {
 			if email, ok := claims["email"]; ok {
 				ctx = context.WithValue(ctx, ContextEmail, email)
 			}
+			if role, ok := claims["role"]; ok {
+				ctx = context.WithValue(ctx, ContextRole, role)
+			}
 
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// UserID returns the signed-in user's ID, or "" outside JWTMiddleware.
+func UserID(r *http.Request) string {
+	id, _ := r.Context().Value(ContextUserID).(string)
+	return id
+}
+
+// RequireAdmin rejects requests from users who are not admins. It must run
+// after JWTMiddleware.
+func RequireAdmin(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if role, _ := r.Context().Value(ContextRole).(string); role != model.RoleAdmin {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"error":"Admins only"}`))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// AdminOnly is RequireAdmin for a single handler function.
+func AdminOnly(next http.HandlerFunc) http.HandlerFunc {
+	return RequireAdmin(next).ServeHTTP
 }

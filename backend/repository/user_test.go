@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"backend/migrations"
 	"backend/model"
 	"backend/repository"
 
@@ -27,6 +28,10 @@ func openTestDB(t *testing.T) *sql.DB {
 	if err := db.Ping(); err != nil {
 		db.Close()
 		t.Fatalf("db.Ping: %v", err)
+	}
+	if err := migrations.Run(db); err != nil {
+		db.Close()
+		t.Fatalf("migrations: %v", err)
 	}
 	return db
 }
