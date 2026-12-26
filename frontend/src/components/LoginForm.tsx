@@ -6,6 +6,8 @@ import { apiClient } from "@/hooks";
 
 export default function LoginForm() {
   const { setToken } = useAuthStore();
+  const [registering, setRegistering] = useState(false);
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState("");
@@ -16,6 +18,10 @@ export default function LoginForm() {
     setLoginError("");
     setLoginLoading(true);
     try {
+      if (registering) {
+        await apiClient.post("/auth/register", { name, email, password });
+        setRegistering(false); // the account exists now, so a retry only signs in
+      }
       const response = await apiClient.post<{ token: string }>("/auth/login", { email, password });
       setToken(response.data.token);
     } catch (err: any) {
@@ -36,6 +42,20 @@ export default function LoginForm() {
         {loginError && <div className="alert alert-danger">{loginError}</div>}
 
         <form onSubmit={handleLogin}>
+          {registering && (
+            <div className="form-group">
+              <label className="form-label" htmlFor="name">Name</label>
+              <input
+                id="name"
+                type="text"
+                className="form-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+              />
+            </div>
+          )}
+
           <div className="form-group">
             <label className="form-label" htmlFor="email">Email Address</label>
             <input
@@ -58,15 +78,28 @@ export default function LoginForm() {
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              minLength={registering ? 8 : undefined}
               required
             />
           </div>
 
           <button type="submit" className="btn btn-primary" style={{ width: "100%" }} disabled={loginLoading}>
 
-            {loginLoading ? "Signing in..." : "Sign In"}
+            {loginLoading ? "Please wait..." : registering ? "Create Account" : "Sign In"}
           </button>
         </form>
+
+        <button
+          type="button"
+          className="text-link"
+          style={{ marginTop: "1.25rem" }}
+          onClick={() => {
+            setRegistering(!registering);
+            setLoginError("");
+          }}
+        >
+          {registering ? "I already have an account" : "Create an account"}
+        </button>
       </div>
     </div>
   );

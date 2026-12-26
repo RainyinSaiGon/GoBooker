@@ -16,6 +16,8 @@ type Config struct {
 	AllowedOrigin   string
 	JWTSecret       string
 	JWTRefreshSecret string
+	AdminEmail       string // optional: first admin account, created at startup
+	AdminPassword    string
 }
 
 // Load reads configuration from environment variables and returns a Config.
@@ -61,5 +63,7 @@ func Load() Config {
 		AllowedOrigin:    allowedOrigin,
 		JWTSecret:        jwtSecret,
 		JWTRefreshSecret: jwtRefreshSecret,
+		AdminEmail:       os.Getenv("ADMIN_EMAIL"),
+		AdminPassword:    os.Getenv("ADMIN_PASSWORD"),
 	}
 }

@@ -30,3 +30,14 @@ export const useAuthStore = create<AuthState>((set) => {
     },
   };
 });
+
+/** Reads the role from the token to decide what to show. The API makes the real check. */
+export function useIsAdmin(): boolean {
+  const token = useAuthStore((state) => state.token);
+  try {
+    const payload = token?.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    return !!payload && JSON.parse(atob(payload)).role === "admin";
+  } catch {
+    return false;
+  }
+}

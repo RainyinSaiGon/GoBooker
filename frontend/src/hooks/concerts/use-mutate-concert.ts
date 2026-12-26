@@ -1,57 +1,36 @@
-
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, Concert, ConcertInput } from "../api-client";
 import { concertQueryKeys } from "./concert-query-keys";
 
-export function useCreateConcert(options?: { onSuccess?: () => void; onError?: (err: any) => void }) {
-  const queryClient = useQueryClient();
+interface Options {
+  onSuccess?: () => void;
+  onError?: (err: Error) => void;
+}
 
+export function useCreateConcert(options?: Options) {
+  const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (concert: ConcertInput) => {
-      const response = await apiClient.post<Concert>("/concerts", { data: concert });
-      return response.data;
-    },
+    mutationFn: async (concert: ConcertInput) => (await apiClient.post<Concert>("/concerts", concert)).data,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: concertQueryKeys.all });
       options?.onSuccess?.();
     },
-    onError: (err) => {
-      options?.onError?.(err);
-    }
+    onError: options?.onError,
   });
 }
 
-export function useUpdateConcert(options?: { onSuccess?: () => void; onError?: (err: any) => void }) {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: ConcertInput }) => {
-      const response = await apiClient.put<Concert>(`/concerts/${id}`, { data });
-      return response.data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: concertQueryKeys.all });
-      options?.onSuccess?.();
-    },
-    onError: (err) => {
-      options?.onError?.(err);
-    }
-  });
-}
-
-export function useDeleteConcert(options?: { onSuccess?: () => void; onError?: (err: any) => void }) {
+export function useDeleteConcert(options?: Options) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const response = await apiClient.delete(`/concerts/${id}`);
-      return response.data;
+      await apiClient.delete(`/concerts/${id}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: concertQueryKeys.all });
+      // The deleted concert's page is still open, so do not refetch it now. The
+      // list refreshes when it is shown.
+      queryClient.invalidateQueries({ queryKey: concertQueryKeys.all, refetchType: "none" });
       options?.onSuccess?.();
     },
-    onError: (err) => {
-      options?.onError?.(err);
-    }
+    onError: options?.onError,
   });
 }

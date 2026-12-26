@@ -1,16 +1,17 @@
 package repository
 
 import (
-	"backend/model"
 	"database/sql"
-	"time"
+
+	"backend/model"
 )
 
 type ConcertRepository interface {
-	GetAllConcerts(page int) ([]model.Concert, error)
-	GetAllConcertsByLocation(location string) ([]model.Concert, error)
-	CreateConcert(concert model.Concert) (model.Concert, error)
-	DeleteConcert(concert model.Concert) error
+	GetAllConcerts(location string, limit, offset int) ([]model.Concert, int, error)
+	GetConcertByID(id string) (model.Concert, error)
+	GetSeats(concertID, userID string) ([]model.Seat, error)
+	CreateConcert(concert model.Concert, rows, seatsPerRow int) (model.Concert, error)
+	DeleteConcert(id string) error
 	UpdateConcert(concert model.Concert) (model.Concert, error)
 }
 
@@ -22,81 +23,118 @@ func NewConcertRepository(db *sql.DB) ConcertRepository {
 	return &concertRepository{db: db}
 }
 
-func (r *concertRepository) GetAllConcerts(page int) ([]model.Concert, error) {
+const selectConcert = `
+	SELECT c.id, c.name, c.location, c.start_time, c.end_time, c.created_at, c.updated_at, c.version,
+	       (SELECT COUNT(*) FROM seats s WHERE s.concert_id = c.id),
+	       (SELECT COUNT(*) FROM seats s WHERE s.concert_id = c.id AND NOT EXISTS (
+	           SELECT 1 FROM bookings b WHERE b.seat_id = s.id AND b.cancelled_at IS NULL))
+	  FROM concerts c`
 
-	// Get all concerts ordered by date
-	rows, err := r.db.Query("SELECT id, name, location, date, start_time, end_time FROM concerts ORDER BY date ASC LIMIT 10 OFFSET $1", (page-1)*10)
+func scanConcert(row interface{ Scan(...any) error }) (model.Concert, error) {
+	var c model.Concert
+	err := row.Scan(&c.ID, &c.Name, &c.Location, &c.StartTime, &c.EndTime,
+		&c.CreatedAt, &c.UpdatedAt, &c.Version, &c.TotalSeats, &c.AvailableSeats)
+	return c, err
+}
+
+// GetAllConcerts returns one page of concerts, soonest first, and the total
+// number that match. An empty location matches every concert.
+func (r *concertRepository) GetAllConcerts(location string, limit, offset int) ([]model.Concert, int, error) {
+	const filter = ` WHERE ($1::TEXT = '' OR c.location ILIKE '%' || $1::TEXT || '%')`
+
+	var total int
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM concerts c`+filter, location).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+
+	rows, err := r.db.Query(selectConcert+filter+` ORDER BY c.start_time, c.id LIMIT $2 OFFSET $3`, location, limit, offset)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+
+	concerts := []model.Concert{}
+	for rows.Next() {
+		c, err := scanConcert(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		concerts = append(concerts, c)
+	}
+	return concerts, total, rows.Err()
+}
+
+func (r *concertRepository) GetConcertByID(id string) (model.Concert, error) {
+	return scanConcert(r.db.QueryRow(selectConcert+` WHERE c.id = $1`, id))
+}
+
+func (r *concertRepository) GetSeats(concertID, userID string) ([]model.Seat, error) {
+	rows, err := r.db.Query(
+		`SELECT s.id, s.row_label, s.seat_number, b.id IS NOT NULL, COALESCE(b.user_id = $2, false)
+		   FROM seats s
+		   LEFT JOIN bookings b ON b.seat_id = s.id AND b.cancelled_at IS NULL
+		  WHERE s.concert_id = $1
+		  ORDER BY s.row_label, s.seat_number`,
+		concertID, userID,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	// Scan the rows into a slice of Concert structs
-	var concerts []model.Concert
-
+	seats := []model.Seat{}
 	for rows.Next() {
-		if err := rows.Err(); err != nil {
+		var s model.Seat
+		if err := rows.Scan(&s.ID, &s.Row, &s.Number, &s.Booked, &s.Mine); err != nil {
 			return nil, err
 		}
-		var concert model.Concert
-		err := rows.Scan(&concert.ID, &concert.Name, &concert.Location, &concert.Date, &concert.StartTime, &concert.EndTime)
-		if err != nil {
-			return nil, err
-		}
-		concerts = append(concerts, concert)
+		seats = append(seats, s)
 	}
-
-	return concerts, nil
+	return seats, rows.Err()
 }
 
-func (r *concertRepository) GetAllConcertsByLocation(location string) ([]model.Concert, error) {
-	// Get all concerts by location ordered by date
-	rows, err := r.db.Query("SELECT id, name, location, date, start_time, end_time FROM concerts WHERE location = $1 ORDER BY date ASC", location)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	var concerts []model.Concert
-	for rows.Next() {
-		if err := rows.Err(); err != nil {
-			return nil, err
+// CreateConcert stores the concert and its seats (rows A, B, C...) in one
+// transaction, so a concert never exists without its seats.
+func (r *concertRepository) CreateConcert(c model.Concert, rows, seatsPerRow int) (model.Concert, error) {
+	var id string
+	err := withTx(r.db, func(tx *sql.Tx) error {
+		if err := tx.QueryRow(
+			`INSERT INTO concerts (name, location, start_time, end_time) VALUES ($1, $2, $3, $4) RETURNING id`,
+			c.Name, c.Location, c.StartTime, c.EndTime,
+		).Scan(&id); err != nil {
+			return err
 		}
-		var concert model.Concert
-		err := rows.Scan(&concert.ID, &concert.Name, &concert.Location, &concert.Date, &concert.StartTime, &concert.EndTime)
-		if err != nil {
-			return nil, err
-		}
-		concerts = append(concerts, concert)
-	}
-
-	return concerts, nil
-}
-
-func (r *concertRepository) CreateConcert(concert model.Concert) (model.Concert, error) {
-
-	now := time.Now().UTC()
-	err := r.db.QueryRow("INSERT INTO concerts (name, location, date, start_time, end_time, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING name, created_at ON CONFLICT (id) DO NOTHING",
-		concert.Name, concert.Location, concert.Date, concert.StartTime, concert.EndTime, now, now).Scan(&concert.Name, &concert.CreatedAt)
+		_, err := tx.Exec(
+			`INSERT INTO seats (concert_id, row_label, seat_number)
+			 SELECT $1::UUID, chr(64 + r.n::INT), s.n
+			   FROM generate_series(1, $2::INT) AS r(n), generate_series(1, $3::INT) AS s(n)`,
+			id, rows, seatsPerRow,
+		)
+		return err
+	})
 	if err != nil {
 		return model.Concert{}, err
 	}
-
-	return concert, nil
+	return r.GetConcertByID(id)
 }
 
-func (r *concertRepository) DeleteConcert(concert model.Concert) error {
-	_, err := r.db.Exec("DELETE FROM concerts WHERE id = $1", concert.ID)
-	return err
+// DeleteConcert removes a concert and its seats. The database refuses when a
+// seat has ever been booked, so booking history is never lost.
+func (r *concertRepository) DeleteConcert(id string) error {
+	return requireOneRow(r.db.Exec(`DELETE FROM concerts WHERE id = $1`, id))
 }
 
-func (r *concertRepository) UpdateConcert(concert model.Concert) (model.Concert, error) {
-	err := r.db.QueryRow("UPDATE concerts SET name = $1, location = $2, date = $3, start_time = $4, end_time = $5, updated_at = now() , version = version + 1 WHERE id = $6 AND version = $7 RETURNING name, updated_at, version",
-		concert.Name, concert.Location, concert.Date, concert.StartTime, concert.EndTime, concert.ID, concert.Version).Scan(&concert.Name, &concert.UpdatedAt, &concert.Version)
-
+// UpdateConcert changes the concert only if it is still at the version the
+// caller read. It returns sql.ErrNoRows when it is not, or does not exist.
+func (r *concertRepository) UpdateConcert(c model.Concert) (model.Concert, error) {
+	err := requireOneRow(r.db.Exec(
+		`UPDATE concerts
+		    SET name = $1, location = $2, start_time = $3, end_time = $4, updated_at = now(), version = version + 1
+		  WHERE id = $5 AND version = $6`,
+		c.Name, c.Location, c.StartTime, c.EndTime, c.ID, c.Version,
+	))
 	if err != nil {
 		return model.Concert{}, err
 	}
-
-	return concert, nil
+	return r.GetConcertByID(c.ID)
 }

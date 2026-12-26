@@ -52,6 +52,8 @@ type User struct {
 
 ### API Routes (all under `/api/v1`)
 
+The current routes, including concerts and bookings, are listed in the [README](README.md#api). The user routes below are for admins only; anyone can sign up through `POST /auth/register`.
+
 | Method | Path | Handler | Description |
 |--------|------|---------|-------------|
 | GET | `/health` | inline | Health probe |

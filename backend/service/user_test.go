@@ -105,8 +105,8 @@ func TestCreateUser(t *testing.T) {
 func TestGetAllUsers(t *testing.T) {
 	repo := newFakeUserRepository()
 	svc := service.NewUserService(repo)
-	svc.CreateUser(model.User{Name: "U1", Email: "u1@ex.com"})
-	svc.CreateUser(model.User{Name: "U2", Email: "u2@ex.com"})
+	svc.CreateUser(model.User{Name: "U1", Email: "u1@ex.com", Password: "password123"})
+	svc.CreateUser(model.User{Name: "U2", Email: "u2@ex.com", Password: "password123"})
 
 	users, total, err := svc.GetAllUsers("", 1, 10)
 	if err != nil {
@@ -123,7 +123,7 @@ func TestGetAllUsers(t *testing.T) {
 func TestGetUserByID(t *testing.T) {
 	repo := newFakeUserRepository()
 	svc := service.NewUserService(repo)
-	u, _ := svc.CreateUser(model.User{Name: "Test", Email: "t@ex.com"})
+	u, _ := svc.CreateUser(model.User{Name: "Test", Email: "t@ex.com", Password: "password123"})
 
 	got, err := svc.GetUserByID(u.ID)
 	if err != nil {
@@ -142,7 +142,7 @@ func TestGetUserByID(t *testing.T) {
 func TestUpdateUser(t *testing.T) {
 	repo := newFakeUserRepository()
 	svc := service.NewUserService(repo)
-	u, _ := svc.CreateUser(model.User{Name: "Old", Email: "old@ex.com"})
+	u, _ := svc.CreateUser(model.User{Name: "Old", Email: "old@ex.com", Password: "password123"})
 
 	updated := model.User{Name: "New", Email: "old@ex.com"}
 	got, err := svc.UpdateUser(u.ID, updated)
@@ -157,7 +157,7 @@ func TestUpdateUser(t *testing.T) {
 func TestDeleteUser(t *testing.T) {
 	repo := newFakeUserRepository()
 	svc := service.NewUserService(repo)
-	u, _ := svc.CreateUser(model.User{Name: "Del", Email: "del@ex.com"})
+	u, _ := svc.CreateUser(model.User{Name: "Del", Email: "del@ex.com", Password: "password123"})
 
 	err := svc.DeleteUser(u.ID)
 	if err != nil {
