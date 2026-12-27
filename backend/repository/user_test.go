@@ -29,8 +29,8 @@ func openTestDB(t *testing.T) *sql.DB {
 		db.Close()
 		t.Fatalf("db.Ping: %v", err)
 	}
+	t.Cleanup(func() { db.Close() })
 	if err := migrations.Run(db); err != nil {
-		db.Close()
 		t.Fatalf("migrations: %v", err)
 	}
 	return db
@@ -49,7 +49,6 @@ func seedUser(t *testing.T, repo repository.UserRepository, u model.User) model.
 
 func TestUserRepository_CreateAndGetByID(t *testing.T) {
 	db := openTestDB(t)
-	defer db.Close()
 	repo := repository.NewUserRepository(db)
 
 	u := model.User{
@@ -78,7 +77,6 @@ func TestUserRepository_CreateAndGetByID(t *testing.T) {
 
 func TestUserRepository_GetAllUsers(t *testing.T) {
 	db := openTestDB(t)
-	defer db.Close()
 	repo := repository.NewUserRepository(db)
 
 	seedUser(t, repo, model.User{Name: "A", Email: "a_integ@example.com", Password: "hash", Role: model.RoleCustomer})
@@ -98,7 +96,6 @@ func TestUserRepository_GetAllUsers(t *testing.T) {
 
 func TestUserRepository_GetUserByID_NotFound(t *testing.T) {
 	db := openTestDB(t)
-	defer db.Close()
 	repo := repository.NewUserRepository(db)
 
 	_, err := repo.GetUserByID("00000000-0000-0000-0000-000000000000")
@@ -109,7 +106,6 @@ func TestUserRepository_GetUserByID_NotFound(t *testing.T) {
 
 func TestUserRepository_UpdateUser(t *testing.T) {
 	db := openTestDB(t)
-	defer db.Close()
 	repo := repository.NewUserRepository(db)
 
 	created := seedUser(t, repo, model.User{
@@ -133,7 +129,6 @@ func TestUserRepository_UpdateUser(t *testing.T) {
 
 func TestUserRepository_DeleteUser(t *testing.T) {
 	db := openTestDB(t)
-	defer db.Close()
 	repo := repository.NewUserRepository(db)
 
 	u := model.User{

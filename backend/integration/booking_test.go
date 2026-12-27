@@ -209,8 +209,23 @@ func TestConcertLifecycle(t *testing.T) {
 		t.Errorf("after delete: got %v, want ErrConcertNotFound", err)
 	}
 
-	found, total, err := a.concerts.GetAllConcerts("hanoi", 1, 100)
+	found, total, err := a.concerts.GetAllConcerts(model.ConcertFilter{Location: "hanoi"}, 1, 100)
 	if err != nil || total < 1 || len(found) < 1 {
 		t.Errorf("search by location: %d of %d, %v", len(found), total, err)
+	}
+	found, total, err = a.concerts.GetAllConcerts(model.ConcertFilter{Query: "  reNAMed ", Upcoming: true}, 1, 1)
+	if err != nil || total < 1 || len(found) != 1 || found[0].Name != "Renamed" {
+		t.Fatalf("search upcoming concerts by name: %v of %d, %v", found, total, err)
+	}
+	past := a.concert(1, 1)
+	past.StartTime = time.Now().Add(-2 * time.Hour)
+	past.EndTime = time.Now().Add(-time.Hour)
+	past.Name = "Past " + c.ID
+	if _, err := a.concerts.UpdateConcert(past); err != nil {
+		t.Fatal(err)
+	}
+	found, total, err = a.concerts.GetAllConcerts(model.ConcertFilter{Query: past.Name, Upcoming: true}, 1, 10)
+	if err != nil || total != 0 || len(found) != 0 {
+		t.Errorf("past show included: %v of %d, %v", found, total, err)
 	}
 }
