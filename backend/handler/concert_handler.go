@@ -91,7 +91,11 @@ func (h *ConcertHandler) GetAllConcerts(w http.ResponseWriter, r *http.Request) 
 		size = 10
 	}
 
-	concerts, total, err := h.svc.GetAllConcerts(q.Get("location"), page, size)
+	concerts, total, err := h.svc.GetAllConcerts(model.ConcertFilter{
+		Location: q.Get("location"),
+		Query:    q.Get("query"),
+		Upcoming: q.Get("upcoming") == "true",
+	}, page, size)
 	if err != nil {
 		writeServiceError(w, err)
 		return

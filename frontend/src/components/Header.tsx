@@ -4,6 +4,8 @@ import { useAuthStore } from "@/lib/store/authStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/hooks";
 import { LogOut } from "lucide-react";
+import Brand from "./Brand";
+import Link from "next/link";
 import NavBar from "@/components/NavBar";
 
 export default function Header() {
@@ -21,13 +23,16 @@ export default function Header() {
   };
 
   return (
-    <header className="card flex-between" style={{ padding: "1rem 2rem", gap: "1rem", flexWrap: "wrap" }}>
-      <h1 style={{ fontSize: "1.5rem" }}>GoBooker</h1>
-      <NavBar />
-      <button onClick={handleLogout} className="btn btn-secondary">
-        <LogOut size={16} />
-        Sign Out
-      </button>
+    <header className="header">
+      <div className="container topbar">
+        <Link href="/concerts">
+          <Brand />
+        </Link>
+        <NavBar />
+        <button onClick={handleLogout} className="logout">
+          <LogOut size={17} /> Sign out
+        </button>
+      </div>
     </header>
   );
 }

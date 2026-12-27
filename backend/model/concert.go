@@ -2,6 +2,13 @@ package model
 
 import "time"
 
+// ConcertFilter applies to both the result count and the requested page.
+type ConcertFilter struct {
+	Location string
+	Query    string
+	Upcoming bool
+}
+
 type Concert struct {
 	ID             string    `json:"id"`
 	Name           string    `json:"name"`

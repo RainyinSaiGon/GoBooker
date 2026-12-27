@@ -28,7 +28,7 @@ var (
 var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 
 type ConcertService interface {
-	GetAllConcerts(location string, page, size int) ([]model.Concert, int, error)
+	GetAllConcerts(filter model.ConcertFilter, page, size int) ([]model.Concert, int, error)
 	GetConcertByID(id string) (model.Concert, error)
 	GetSeats(concertID, userID string) ([]model.Seat, error)
 	CreateConcert(concert model.Concert, rows, seatsPerRow int) (model.Concert, error)
@@ -44,13 +44,15 @@ func NewConcertService(repo repository.ConcertRepository) ConcertService {
 	return &concertService{repo: repo}
 }
 
-func (s *concertService) GetAllConcerts(location string, page, size int) ([]model.Concert, int, error) {
+func (s *concertService) GetAllConcerts(filter model.ConcertFilter, page, size int) ([]model.Concert, int, error) {
 	page = max(page, 1)
 	if size < 1 {
 		size = 10
 	}
 	size = min(size, maxPageSize)
-	return s.repo.GetAllConcerts(strings.TrimSpace(location), size, (page-1)*size)
+	filter.Location = strings.TrimSpace(filter.Location)
+	filter.Query = strings.TrimSpace(filter.Query)
+	return s.repo.GetAllConcerts(filter, size, (page-1)*size)
 }
 
 func (s *concertService) GetConcertByID(id string) (model.Concert, error) {

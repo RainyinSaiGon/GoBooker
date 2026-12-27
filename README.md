@@ -50,12 +50,18 @@ All routes are under `/api/v1`. Every route except `health` and `auth` needs an 
 | --- | --- | --- |
 | `GET /health` | anyone | Health check |
 | `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` | anyone | Accounts and sessions |
-| `GET /concerts?page=&size=&location=` | signed in | List concerts, soonest first |
+| `GET /concerts?page=&size=&location=&query=&upcoming=true` | signed in | Search name or location, soonest first |
 | `GET /concerts/{id}`, `GET /concerts/{id}/seats` | signed in | One concert and its seats |
 | `POST /concerts/{id}/bookings` with `{"seat_id"}` | signed in | Book a seat |
 | `GET /bookings`, `DELETE /bookings/{id}` | signed in | Your own bookings |
 | `POST /concerts`, `PUT /concerts/{id}`, `DELETE /concerts/{id}` | admin | Manage concerts |
 | `/users` | admin | Manage accounts |
+
+The concert catalog defaults to upcoming shows. Select **All dates** to include shows that have started. The optional API parameter `query` matches either a name or a location. The existing `location` filter still matches only locations. Omitting `upcoming` includes all dates.
+
+Seat availability refreshes every 10 seconds. The map fits small venues automatically and supports zoom and scrolling for large ones. Picking a seat does not hold it. A booking is confirmed only after the API accepts it.
+
+The catalog uses decorative concert photos in place of artist posters. The files in [public/shows](frontend/public/shows) use the [Unsplash License](https://unsplash.com/license). A file named `<id>.webp` comes from `https://images.unsplash.com/photo-<id>`. DM Sans and Anton are served locally via Fontsource.
 
 ## Tests
 

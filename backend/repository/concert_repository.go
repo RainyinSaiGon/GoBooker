@@ -7,7 +7,7 @@ import (
 )
 
 type ConcertRepository interface {
-	GetAllConcerts(location string, limit, offset int) ([]model.Concert, int, error)
+	GetAllConcerts(f model.ConcertFilter, limit, offset int) ([]model.Concert, int, error)
 	GetConcertByID(id string) (model.Concert, error)
 	GetSeats(concertID, userID string) ([]model.Seat, error)
 	CreateConcert(concert model.Concert, rows, seatsPerRow int) (model.Concert, error)
@@ -38,16 +38,18 @@ func scanConcert(row interface{ Scan(...any) error }) (model.Concert, error) {
 }
 
 // GetAllConcerts returns one page of concerts, soonest first, and the total
-// number that match. An empty location matches every concert.
-func (r *concertRepository) GetAllConcerts(location string, limit, offset int) ([]model.Concert, int, error) {
-	const filter = ` WHERE ($1::TEXT = '' OR c.location ILIKE '%' || $1::TEXT || '%')`
+// number that match. The zero filter retains the full catalog.
+func (r *concertRepository) GetAllConcerts(f model.ConcertFilter, limit, offset int) ([]model.Concert, int, error) {
+	const filter = ` WHERE ($1::TEXT = '' OR c.location ILIKE '%' || $1::TEXT || '%')
+        AND ($2::TEXT = '' OR c.name ILIKE '%' || $2::TEXT || '%' OR c.location ILIKE '%' || $2::TEXT || '%')
+        AND (NOT $3::BOOL OR c.start_time > now())`
 
 	var total int
-	if err := r.db.QueryRow(`SELECT COUNT(*) FROM concerts c`+filter, location).Scan(&total); err != nil {
+	if err := r.db.QueryRow(`SELECT COUNT(*) FROM concerts c`+filter, f.Location, f.Query, f.Upcoming).Scan(&total); err != nil {
 		return nil, 0, err
 	}
 
-	rows, err := r.db.Query(selectConcert+filter+` ORDER BY c.start_time, c.id LIMIT $2 OFFSET $3`, location, limit, offset)
+	rows, err := r.db.Query(selectConcert+filter+` ORDER BY c.start_time, c.id LIMIT $4 OFFSET $5`, f.Location, f.Query, f.Upcoming, limit, offset)
 	if err != nil {
 		return nil, 0, err
 	}

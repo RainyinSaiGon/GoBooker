@@ -1,50 +1,134 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { errorMessage, useCancelBooking, useMyBookings } from "@/hooks";
+import { CalendarDays, MapPin, Ticket } from "lucide-react";
+import { type Booking, errorMessage, useCancelBooking, useMyBookings } from "@/hooks";
 import { formatDateRange } from "@/lib/format";
+import { Modal } from "@/components/Controls";
+import Artwork from "@/components/concert/Artwork";
 
 export default function BookingsPage() {
-  const { data: bookings, isPending, isError, error } = useMyBookings();
+  const { data, isPending, isError, error, refetch } = useMyBookings();
+  const [target, setTarget] = useState<Booking | null>(null);
   const cancel = useCancelBooking();
+  const dismiss = () => {
+    setTarget(null);
+    cancel.reset();
+  };
+  const groups = [true, false].map((upcoming) => ({
+    title: upcoming ? "Upcoming" : "Past shows",
+    upcoming,
+    tickets: data
+      ?.filter((b) => new Date(b.start_time) > new Date() === upcoming)
+      .sort((a, b) => (Date.parse(a.start_time) - Date.parse(b.start_time)) * (upcoming ? 1 : -1)),
+  }));
 
   return (
-    <div className="card stack">
-      <h2>My bookings</h2>
-      {cancel.isError && (
-        <div className="alert alert-danger" style={{ margin: 0 }}>{errorMessage(cancel.error, "Failed to cancel")}</div>
+    <>
+      <div className="page-title">
+        <h1>My bookings</h1>
+      </div>
+      {target && (
+        <Modal title="Cancel booking?" busy={cancel.isPending} onDismiss={dismiss}>
+          <p>
+            Seat{" "}
+            <strong>
+              {target.row}
+              {target.number}
+            </strong>{" "}
+            at {target.concert_name} will be released for someone else to book.
+          </p>
+          {cancel.isError && (
+            <p className="alert danger" role="alert">
+              {errorMessage(cancel.error, "Unable to cancel booking.")}
+            </p>
+          )}
+          <div className="row">
+            <button className="btn" disabled={cancel.isPending} onClick={dismiss}>
+              Keep seat
+            </button>
+            <button
+              className="btn danger"
+              disabled={cancel.isPending}
+              onClick={() => cancel.mutate(target.id, { onSuccess: () => setTarget(null) })}
+            >
+              Cancel booking
+            </button>
+          </div>
+        </Modal>
+      )}
+      {cancel.isSuccess && (
+        <p role="status" className="alert success">
+          Booking cancelled.
+        </p>
       )}
       {isPending ? (
-        <p className="text-muted">Loading bookings...</p>
+        <p role="status">Loading bookings…</p>
       ) : isError ? (
-        <div className="alert alert-danger" style={{ margin: 0 }}>{errorMessage(error, "Failed to load bookings")}</div>
-      ) : bookings.length === 0 ? (
-        <p className="text-muted">
-          You have no bookings yet. <Link href="/concerts" className="text-link">Find a concert</Link>
+        <p className="alert danger" role="alert">
+          {errorMessage(error, "Could not load bookings.")}{" "}
+          <button className="text-link" onClick={() => refetch()}>
+            Try again
+          </button>
         </p>
+      ) : data.length === 0 ? (
+        <div className="empty">
+          <Ticket size={36} />
+          <h2>No bookings yet</h2>
+          <Link href="/concerts" className="btn primary">
+            Find a concert
+          </Link>
+        </div>
       ) : (
-        <ul className="list">
-          {bookings.map((b) => (
-            <li key={b.id} className="list-item">
-              <div>
-                <Link href={`/concerts/${b.concert_id}`} style={{ fontWeight: 600 }}>{b.concert_name}</Link>
-                <p className="text-muted">
-                  Seat {b.row}{b.number} · {b.location} · {formatDateRange(b.start_time)}
-                </p>
-              </div>
-              {new Date(b.start_time) > new Date() && (
-                <button
-                  className="btn btn-secondary"
-                  disabled={cancel.isPending}
-                  onClick={() => confirm(`Cancel seat ${b.row}${b.number} for ${b.concert_name}?`) && cancel.mutate(b.id)}
-                >
-                  Cancel booking
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        groups.map(({ title, upcoming, tickets }) =>
+          tickets?.length ? (
+            <section key={title} className="tickets">
+              <h2>
+                {title} ({tickets.length})
+              </h2>
+              {tickets.map((b) => (
+                <article key={b.id} className="ticket panel">
+                  <div className="cover">
+                    <Artwork name={b.concert_name} />
+                  </div>
+                  <div className="info">
+                    <h3>
+                      <Link href={`/concerts/${b.concert_id}`}>{b.concert_name}</Link>
+                    </h3>
+                    <p>
+                      <CalendarDays /> {formatDateRange(b.start_time)}
+                    </p>
+                    <p>
+                      <MapPin /> {b.location}
+                    </p>
+                  </div>
+                  <div className="stub">
+                    <span>
+                      Seat{" "}
+                      <strong>
+                        {b.row}
+                        {b.number}
+                      </strong>
+                    </span>
+                    {upcoming && (
+                      <button
+                        className="text-link"
+                        onClick={() => {
+                          cancel.reset();
+                          setTarget(b);
+                        }}
+                      >
+                        Cancel booking
+                      </button>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </section>
+          ) : null,
+        )
       )}
-    </div>
+    </>
   );
 }

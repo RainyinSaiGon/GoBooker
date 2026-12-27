@@ -10,7 +10,11 @@ const noSubscription = () => () => {};
 /** Shows the page to signed-in users, and the sign-in form to everyone else. */
 export default function AppShell({ children }: { children: ReactNode }) {
   // The token lives in localStorage, so the server cannot know who is signed in.
-  const inBrowser = useSyncExternalStore(noSubscription, () => true, () => false);
+  const inBrowser = useSyncExternalStore(
+    noSubscription,
+    () => true,
+    () => false,
+  );
   const { token } = useAuthStore();
 
   if (!inBrowser) {
@@ -26,9 +30,9 @@ export default function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="container animate-fade-in" style={{ display: "flex", flexDirection: "column", gap: "2rem" }}>
+    <div className="shell">
       <Header />
-      <main>{children}</main>
+      <main className="container">{children}</main>
     </div>
   );
 }

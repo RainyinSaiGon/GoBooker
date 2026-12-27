@@ -2,18 +2,19 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, Concert, ConcertInput } from "../api-client";
 import { concertQueryKeys } from "./concert-query-keys";
 
-interface Options {
-  onSuccess?: () => void;
+interface Options<T = void> {
+  onSuccess?: (result: T) => void;
   onError?: (err: Error) => void;
 }
 
-export function useCreateConcert(options?: Options) {
+export function useCreateConcert(options?: Options<Concert>) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (concert: ConcertInput) => (await apiClient.post<Concert>("/concerts", concert)).data,
-    onSuccess: () => {
+    mutationFn: async (concert: ConcertInput) =>
+      (await apiClient.post<Concert>("/concerts", concert)).data,
+    onSuccess: (show) => {
       queryClient.invalidateQueries({ queryKey: concertQueryKeys.all });
-      options?.onSuccess?.();
+      options?.onSuccess?.(show);
     },
     onError: options?.onError,
   });

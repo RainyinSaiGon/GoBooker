@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient, User, UserInput } from "../api-client";
 import { userQueryKeys } from "./user-query-keys";
 
-export function useCreateUser(options?: { onSuccess?: () => void; onError?: (err: any) => void }) {
+export function useCreateUser(options?: { onSuccess?: () => void; onError?: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (user: UserInput): Promise<User> => {
@@ -13,13 +13,13 @@ export function useCreateUser(options?: { onSuccess?: () => void; onError?: (err
       queryClient.invalidateQueries({ queryKey: userQueryKeys.all });
       if (options?.onSuccess) options.onSuccess();
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       if (options?.onError) options.onError(err);
     },
   });
 }
 
-export function useUpdateUser(options?: { onSuccess?: () => void; onError?: (err: any) => void }) {
+export function useUpdateUser(options?: { onSuccess?: () => void; onError?: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, data }: { id: string; data: UserInput }): Promise<User> => {
@@ -30,13 +30,13 @@ export function useUpdateUser(options?: { onSuccess?: () => void; onError?: (err
       queryClient.invalidateQueries({ queryKey: userQueryKeys.all });
       if (options?.onSuccess) options.onSuccess();
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       if (options?.onError) options.onError(err);
     },
   });
 }
 
-export function useDeleteUser(options?: { onSuccess?: () => void; onError?: (err: any) => void }) {
+export function useDeleteUser(options?: { onSuccess?: () => void; onError?: (err: Error) => void }) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string): Promise<void> => {
@@ -46,7 +46,7 @@ export function useDeleteUser(options?: { onSuccess?: () => void; onError?: (err
       queryClient.invalidateQueries({ queryKey: userQueryKeys.all });
       if (options?.onSuccess) options.onSuccess();
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       if (options?.onError) options.onError(err);
     },
   });
